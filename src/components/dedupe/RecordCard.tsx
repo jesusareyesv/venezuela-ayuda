@@ -132,11 +132,19 @@ export default function RecordCard({
           {phone && <span className="tabular-nums">📞 {phone}</span>}
           {record.age != null && record.age !== "" && <span>🎂 {record.age}</span>}
         </div>
-        {record.folio && (
-          <Badge variant="secondary" className="mt-1.5 font-mono text-[10px]">
-            {record.folio}
-          </Badge>
-        )}
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {record.folio && (
+            <Badge variant="secondary" className="font-mono text-[10px]">
+              {record.folio}
+            </Badge>
+          )}
+          {record.hospital_name && (
+            <Badge className="bg-rose-100 text-[10px] font-medium text-rose-700">
+              🏥 {record.hospital_name}
+              {record.patient_condition ? ` · ${record.patient_condition}` : ""}
+            </Badge>
+          )}
+        </div>
       </div>
 
       {/* Keep / remove toggle */}

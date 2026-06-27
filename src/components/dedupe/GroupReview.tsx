@@ -20,19 +20,24 @@ import {
   buildPersonClusters,
   commitGroupReview,
   getGroup,
+  getGroupPacients,
   type GroupDetail,
   type GroupSummary,
+  type PacientMatchSummary,
   type RecordSummary,
 } from "@/lib/dedupeApi";
 import RecordCard from "./RecordCard";
+import HospitalMatches from "./HospitalMatches";
 
 const TINTS = ["#2563a8", "#7c5cbf", "#0f8a8a", "#c2682e", "#b5446a", "#2f9e6e"];
 
 export default function GroupReview({
   summary,
+  dataset,
   onComplete,
 }: {
   summary: GroupSummary;
+  dataset?: string | null;
   onComplete?: (groupId: string) => void;
 }) {
   const [detail, setDetail] = useState<GroupDetail | null>(null);
@@ -40,10 +45,13 @@ export default function GroupReview({
   const [error, setError] = useState<string | null>(null);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [committing, setCommitting] = useState(false);
+  // Hospital patient matches for this group (if any). Loaded best-effort; a
+  // failure here never blocks the dedup workflow.
+  const [pacients, setPacients] = useState<PacientMatchSummary[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
-    getGroup(summary.group_id, controller.signal)
+    getGroup(summary.group_id, { dataset, signal: controller.signal })
       .then((d) => setDetail(d))
       .catch((e) => {
         if (e?.name !== "AbortError")
@@ -53,7 +61,23 @@ export default function GroupReview({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [summary.group_id]);
+  }, [summary.group_id, dataset]);
+
+  // Always fetch hospital matches: the group summary's `has_hospital_match`
+  // flag is unreliable on the search path (the API returns false there even
+  // when matches exist), so we ask directly. It's a cheap call that returns an
+  // empty list when there's nothing, and a failure must not break the review.
+  // (The component is keyed by group+dataset in the parent, so `pacients`
+  // starts empty on each group.)
+  useEffect(() => {
+    const controller = new AbortController();
+    getGroupPacients(summary.group_id, { dataset, signal: controller.signal })
+      .then((m) => setPacients(m))
+      .catch(() => {
+        /* best-effort: leave the group's records as the source of truth */
+      });
+    return () => controller.abort();
+  }, [summary.group_id, dataset]);
 
   const clusters = useMemo(
     () => buildPersonClusters(detail?.records ?? []),
@@ -91,6 +115,7 @@ export default function GroupReview({
         groupId: summary.group_id,
         removedRecordIds: Array.from(removed),
         clusters,
+        dataset,
       });
       if (res.errors.length) {
         setError(res.errors.slice(0, 2).join(" · "));
@@ -102,7 +127,7 @@ export default function GroupReview({
       setError(e instanceof Error ? e.message : "No se pudo confirmar");
       setCommitting(false);
     }
-  }, [detail, committing, summary.group_id, removed, clusters, onComplete]);
+  }, [detail, committing, summary.group_id, removed, clusters, dataset, onComplete]);
 
   // Flag the whole group as "not duplicates": keep only the first record of
   // each cluster, remove the rest (so no merges are confirmed).
@@ -161,6 +186,10 @@ export default function GroupReview({
 
   return (
     <div className="space-y-4">
+      {/* Hospital matches — surfaced first: if the missing person was found at a
+          hospital, the reviewer should see it before deciding anything. */}
+      {pacients.length > 0 && <HospitalMatches matches={pacients} />}
+
       {/* Person blocks */}
       {clusters.map((cluster, ci) => {
         const tint = cluster.clusterId ? TINTS[ci % TINTS.length] : "#94a3b8";
@@ -168,7 +197,7 @@ export default function GroupReview({
         return (
           <Card
             key={cluster.key}
-            className="gap-0 overflow-hidden bg-white/85 py-0"
+            className="gap-0 overflow-hidden border-slate-200 bg-white py-0 shadow-none"
           >
             <header
               className="flex items-center justify-between gap-2 px-4 py-3"
@@ -219,7 +248,7 @@ export default function GroupReview({
       )}
 
       {/* Sticky action bar */}
-      <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 rounded-2xl border border-border bg-white/95 px-3 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <span>
             <strong className="text-foreground tabular-nums">{keptCount}</strong> a

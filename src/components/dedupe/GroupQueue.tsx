@@ -6,14 +6,45 @@
 import { Skeleton } from "@/components/ui/skeleton";
 import type { GroupSummary } from "@/lib/dedupeApi";
 
+// A small on/off filter pill.
+function FilterChip({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+        active
+          ? "border-[#2563a8] bg-[#eaf2fb] text-[#2563a8]"
+          : "border-[#e6ecf2] bg-white text-[#5b6b7b] hover:bg-slate-50"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
 export default function GroupQueue({
   groups,
   total,
   selectedId,
   completedIds,
+  lockedByOthers,
   search,
   loading,
+  hospitalOnly,
+  foundOnly,
   onSearch,
+  onToggleHospitalOnly,
+  onToggleFoundOnly,
   onSelect,
   onLoadMore,
   canLoadMore,
@@ -22,9 +53,15 @@ export default function GroupQueue({
   total: number;
   selectedId: string | null;
   completedIds: Set<string>;
+  // groupId -> reviewer email/label for groups another reviewer is working on.
+  lockedByOthers: Map<string, string>;
   search: string;
   loading: boolean;
+  hospitalOnly: boolean;
+  foundOnly: boolean;
   onSearch: (q: string) => void;
+  onToggleHospitalOnly: () => void;
+  onToggleFoundOnly: () => void;
   onSelect: (g: GroupSummary) => void;
   onLoadMore: () => void;
   canLoadMore: boolean;
@@ -45,6 +82,20 @@ export default function GroupQueue({
             className="w-full rounded-lg border border-[#e6ecf2] bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-[#2563a8]"
           />
         </label>
+        {/* Filters — narrow the queue to groups with a hospital match or a
+            record already found. Toggle on/off; server-side via /api/groups. */}
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <FilterChip
+            active={hospitalOnly}
+            onClick={onToggleHospitalOnly}
+            label="🏥 En hospital"
+          />
+          <FilterChip
+            active={foundOnly}
+            onClick={onToggleFoundOnly}
+            label="✅ Encontrados"
+          />
+        </div>
         <p className="mt-2 px-1 text-[11px] uppercase tracking-wide text-[#5b6b7b]">
           {total.toLocaleString("es")} grupos
         </p>
@@ -54,19 +105,25 @@ export default function GroupQueue({
         {groups.map((g) => {
           const active = g.group_id === selectedId;
           const done = completedIds.has(g.group_id);
+          const takenBy = lockedByOthers.get(g.group_id);
+          // A group held by someone else is dimmed and not clickable (unless
+          // it's the one we already have open).
+          const locked = Boolean(takenBy) && !active;
           return (
             <li key={g.group_id}>
               <button
                 type="button"
                 onClick={() => onSelect(g)}
+                disabled={locked}
                 aria-current={active ? "true" : undefined}
+                title={locked ? `En revisión por ${takenBy}` : undefined}
                 className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition ${
                   active ? "bg-[#eaf2fb]" : "hover:bg-slate-50"
-                }`}
+                } ${locked ? "cursor-not-allowed opacity-55" : ""}`}
                 style={active ? { boxShadow: "inset 3px 0 0 #2563a8" } : undefined}
               >
                 <span className="mt-0.5 shrink-0 text-base" aria-hidden>
-                  {done ? "✅" : "•"}
+                  {done ? "✅" : locked ? "🔒" : "•"}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
@@ -77,12 +134,28 @@ export default function GroupQueue({
                       {g.record_count}
                     </span>
                   </span>
-                  {g.sample_locations[0] && (
-                    <span className="block truncate text-xs text-[#5b6b7b]">
-                      {g.sample_locations[0]}
+                  {locked ? (
+                    <span className="block truncate text-xs font-medium text-amber-700">
+                      En revisión por {takenBy}
                     </span>
+                  ) : (
+                    g.sample_locations[0] && (
+                      <span className="block truncate text-xs text-[#5b6b7b]">
+                        {g.sample_locations[0]}
+                      </span>
+                    )
                   )}
                   <span className="mt-1 flex flex-wrap gap-1">
+                    {g.has_hospital_match && (
+                      <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                        🏥 hospital{g.hospital_match_count > 1 ? ` ${g.hospital_match_count}` : ""}
+                      </span>
+                    )}
+                    {g.has_found_record && (
+                      <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                        ✅ encontrado{g.found_record_count > 1 ? ` ${g.found_record_count}` : ""}
+                      </span>
+                    )}
                     {g.duplicate_cluster_count > 0 && (
                       <span className="rounded bg-[#eaf2fb] px-1.5 py-0.5 text-[10px] font-medium text-[#2563a8]">
                         {g.duplicate_cluster_count} dup

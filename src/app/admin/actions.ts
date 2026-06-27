@@ -100,12 +100,17 @@ export async function adminSignUp(_prev: AuthState, form: FormData): Promise<Aut
 
   const auth = await getAuthClient();
   const { error: signErr } = await auth.auth.signInWithPassword({ email, password });
-  if (signErr)
+  if (signErr) {
+    // `createErr` ⇒ la cuenta ya existía y la contraseña dada no coincide: flujo
+    // esperado, no se loguea. Sólo el caso inesperado (creamos la cuenta recién y
+    // aun así el sign-in falla) deja rastro.
+    if (!createErr) logError("admin_signup_signin_failed", signErr, { scope: "admin.adminSignUp" });
     return {
       error: createErr
         ? "Ese correo ya tiene una cuenta. Usa Iniciar sesión."
         : GENERIC,
     };
+  }
   await svc.rpc("login_clear", { p_key: key });
   redirect("/admin");
 }

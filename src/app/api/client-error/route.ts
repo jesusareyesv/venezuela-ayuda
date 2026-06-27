@@ -8,8 +8,10 @@ import { logError } from "@/lib/log.mjs";
 // este endpoint server-side los recoge para que un crash de render sea observable.
 //
 // Público (no hay sesión en un crash genérico) y rate-limited para que no sea un
-// amplificador de logs. SÓLO acepta `message` (acotado) y `digest` (el id de
-// React, sin PII). NUNCA se loguea el stack ni el payload del usuario.
+// amplificador de logs. SÓLO usamos `digest` (el hash de React, sin PII) para
+// agrupar. NO se loguea `message`: error.message puede traer texto libre del
+// usuario o contenido controlado por un atacante, y truncarlo no lo vuelve seguro.
+// Nunca el stack ni el payload del usuario.
 
 export const runtime = "nodejs";
 export const maxDuration = 5;
@@ -37,18 +39,18 @@ export async function POST(req: Request) {
     return new NextResponse(null, { status: 204 });
   }
 
-  let body: { message?: unknown; digest?: unknown };
+  let body: { digest?: unknown };
   try {
-    body = (await req.json()) as { message?: unknown; digest?: unknown };
+    body = (await req.json()) as { digest?: unknown };
   } catch {
     return new NextResponse(null, { status: 204 });
   }
 
-  // Construimos un error-like mínimo: sólo message/digest, ambos acotados. El
-  // logger trunca y descarta cualquier otra cosa.
-  const message = typeof body?.message === "string" ? body.message.slice(0, 300) : undefined;
+  // Sólo el `digest` (hash de React, sin PII, acotado) — basta para agrupar el
+  // crash. El `message` del cliente NO se loguea (puede traer texto libre o
+  // contenido de un atacante). El logger descarta cualquier otro campo.
   const digest = typeof body?.digest === "string" ? body.digest.slice(0, 100) : undefined;
-  logError("client_boundary", { name: "ClientError", message, digest }, { scope: "app.error" });
+  logError("client_boundary", { name: "ClientError", digest }, { scope: "app.error" });
 
   return new NextResponse(null, { status: 204 });
 }

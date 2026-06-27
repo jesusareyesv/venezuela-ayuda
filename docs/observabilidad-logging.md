@@ -53,10 +53,13 @@ Vercel la parsea en campos consultables; una alerta futura filtra por
 
 ### Errores del cliente
 
-`src/app/error.tsx` (error boundary, es un componente cliente) reenvía
-`message` + `digest` a `POST /api/client-error`
+`src/app/error.tsx` (error boundary, es un componente cliente) reenvía sólo el
+`digest` (el hash de React, sin PII) a `POST /api/client-error`
 (`src/app/api/client-error/route.ts`), que loguea server-side. Un `console.error`
-del browser nunca llega a los logs de Vercel; este salto sí.
+del browser nunca llega a los logs de Vercel; este salto sí. NO se envía ni se
+loguea `error.message`: puede traer texto libre del usuario o contenido
+controlado por un atacante, y truncarlo no lo vuelve seguro; el `digest` basta
+para agrupar el crash.
 
 **Apagado por defecto.** El round-trip sólo opera con
 `NEXT_PUBLIC_CLIENT_ERROR_LOGGING="true"`:

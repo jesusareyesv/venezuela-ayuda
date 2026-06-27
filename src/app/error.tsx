@@ -11,8 +11,10 @@ export default function Error({
   reset: () => void;
 }) {
   // Reporta el error al servidor para que aparezca en los logs de Vercel (un
-  // console.error del cliente sólo llega al browser). Sólo enviamos message +
-  // digest — nunca el stack ni datos del usuario. Best-effort: si falla, ni modo.
+  // console.error del cliente sólo llega al browser). Sólo enviamos `digest` (el
+  // hash de React, sin PII) — nunca el message, el stack ni datos del usuario:
+  // error.message puede traer texto libre del usuario o contenido controlado por
+  // un atacante. Best-effort: si falla, ni modo.
   //
   // Gated por NEXT_PUBLIC_CLIENT_ERROR_LOGGING="true": el reporte de errores del
   // cliente está APAGADO por defecto. La var es NEXT_PUBLIC porque este es un
@@ -23,7 +25,7 @@ export default function Error({
     void fetch("/api/client-error", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: error.message, digest: error.digest }),
+      body: JSON.stringify({ digest: error.digest }),
       keepalive: true,
     }).catch(() => {});
   }, [error]);

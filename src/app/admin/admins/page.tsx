@@ -2,13 +2,14 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import Header from "@/components/Header";
 import AdminManager from "@/components/admin/AdminManager";
-import { getAdminEmail, listAdmins } from "@/lib/admin";
+import { getAdminSession, listAdmins } from "@/lib/admin";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminsPage() {
-  const email = await getAdminEmail();
-  if (!email) redirect("/admin");
+  const session = await getAdminSession();
+  if (!session?.isSuper) redirect("/admin"); // super-admin only
+  const email = session.email;
 
   const admins = await listAdmins();
 

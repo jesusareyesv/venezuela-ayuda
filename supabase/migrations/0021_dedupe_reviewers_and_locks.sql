@@ -1,4 +1,4 @@
--- 0020 · Revisores de deduplicación + locks de grupo
+-- 0021 · Revisores de deduplicación + locks de grupo
 --
 -- Problema: la consola /deduplicar lista miles de grupos (GRP-xxxxx) idénticos
 -- para todos. Sin coordinación, dos revisores abren el MISMO grupo y duplican
@@ -116,4 +116,4 @@ revoke all on function claim_group_lock(text, text, text, integer) from anon, au
 revoke all on function release_group_lock(text, text) from anon, authenticated;
 revoke all on function active_group_locks() from anon, authenticated;
 
-insert into applied_migrations (version) values ('0020') on conflict do nothing;
+insert into applied_migrations (version) values ('0021') on conflict do nothing;

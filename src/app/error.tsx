@@ -1,8 +1,27 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 
-export default function Error({ reset }: { error: Error; reset: () => void }) {
+export default function Error({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
+  // Reporta el error al servidor para que aparezca en los logs de Vercel (un
+  // console.error del cliente sólo llega al browser). Sólo enviamos message +
+  // digest — nunca el stack ni datos del usuario. Best-effort: si falla, ni modo.
+  useEffect(() => {
+    void fetch("/api/client-error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: error.message, digest: error.digest }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [error]);
+
   return (
     <main className="mx-auto flex max-w-xl flex-1 flex-col items-center justify-center px-4 py-16 text-center">
       <div aria-hidden className="text-5xl">⚠️</div>

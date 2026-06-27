@@ -13,7 +13,13 @@ export default function Error({
   // Reporta el error al servidor para que aparezca en los logs de Vercel (un
   // console.error del cliente sólo llega al browser). Sólo enviamos message +
   // digest — nunca el stack ni datos del usuario. Best-effort: si falla, ni modo.
+  //
+  // Gated por NEXT_PUBLIC_CLIENT_ERROR_LOGGING="true": el reporte de errores del
+  // cliente está APAGADO por defecto. La var es NEXT_PUBLIC porque este es un
+  // componente cliente (se inlinea en el bundle en build time). El endpoint
+  // server-side respeta la misma bandera, así que apagarla corta todo el round-trip.
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_CLIENT_ERROR_LOGGING !== "true") return;
     void fetch("/api/client-error", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

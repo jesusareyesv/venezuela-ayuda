@@ -17,6 +17,13 @@ export const maxDuration = 5;
 const MAX_BODY_BYTES = 4 * 1024;
 
 export async function POST(req: Request) {
+  // Apagado por defecto: el round-trip de errores del cliente sólo opera con
+  // NEXT_PUBLIC_CLIENT_ERROR_LOGGING="true" (la misma bandera que gatea el envío
+  // en error.tsx). Sin ella, no recibimos ni logueamos nada.
+  if (process.env.NEXT_PUBLIC_CLIENT_ERROR_LOGGING !== "true") {
+    return new NextResponse(null, { status: 204 });
+  }
+
   const rl = rateLimit(await clientKey("client-error"), { limit: 30, windowSec: 60 });
   if (!rl.ok) {
     // 204: el cliente no debe reintentar ni mostrar nada; es telemetría best-effort.

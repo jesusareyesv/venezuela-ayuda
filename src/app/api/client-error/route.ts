@@ -1,0 +1,47 @@
+import { NextResponse } from "next/server";
+import { rateLimit, clientKey } from "@/lib/rateLimit";
+import { requireJsonContentType } from "@/lib/apiPolicy.mjs";
+import { logError } from "@/lib/log.mjs";
+
+// Sumidero de errores del error boundary del cliente (`src/app/error.tsx`). Un
+// `console.error` en el cliente sólo llega al browser, nunca a los logs de Vercel;
+// este endpoint server-side los recoge para que un crash de render sea observable.
+//
+// Público (no hay sesión en un crash genérico) y rate-limited para que no sea un
+// amplificador de logs. SÓLO acepta `message` (acotado) y `digest` (el id de
+// React, sin PII). NUNCA se loguea el stack ni el payload del usuario.
+
+export const runtime = "nodejs";
+export const maxDuration = 5;
+
+const MAX_BODY_BYTES = 4 * 1024;
+
+export async function POST(req: Request) {
+  const rl = rateLimit(await clientKey("client-error"), { limit: 30, windowSec: 60 });
+  if (!rl.ok) {
+    // 204: el cliente no debe reintentar ni mostrar nada; es telemetría best-effort.
+    return new NextResponse(null, { status: 204 });
+  }
+
+  if (!requireJsonContentType(req.headers.get("content-type"))) {
+    return new NextResponse(null, { status: 204 });
+  }
+  if (Number(req.headers.get("content-length") || 0) > MAX_BODY_BYTES) {
+    return new NextResponse(null, { status: 204 });
+  }
+
+  let body: { message?: unknown; digest?: unknown };
+  try {
+    body = (await req.json()) as { message?: unknown; digest?: unknown };
+  } catch {
+    return new NextResponse(null, { status: 204 });
+  }
+
+  // Construimos un error-like mínimo: sólo message/digest, ambos acotados. El
+  // logger trunca y descarta cualquier otra cosa.
+  const message = typeof body?.message === "string" ? body.message.slice(0, 300) : undefined;
+  const digest = typeof body?.digest === "string" ? body.digest.slice(0, 100) : undefined;
+  logError("client_boundary", { name: "ClientError", message, digest }, { scope: "app.error" });
+
+  return new NextResponse(null, { status: 204 });
+}
